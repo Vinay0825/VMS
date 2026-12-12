@@ -1,0 +1,45 @@
+# Node.js
+node_modules
+npm-debug.log
+package-lock.json
+yarn.lock
+pnpm-lock.json
+
+# Development
+.git
+.gitignore
+README.md
+.env
+.env.development
+.env.local
+.env.*.local
+.vite*
+.vscode
+.nyc_output
+
+# Logs
+*.log
+logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Backend
+*.test.js
+*.spec.js
+seed.js
+
+# Frontend
+client/src
+client/public
+client/babel.config.js
+client/vitest.config.js
+
+# Build outputs
+dist
+build
+coverage

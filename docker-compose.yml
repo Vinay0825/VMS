@@ -1,0 +1,51 @@
+version: '3.9'
+
+services:
+  vms-backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: vms-backend
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      - NODE_ENV=development
+      - PORT=5000
+      - MONGODB_URI=mongodb://mongo:27017/vms
+      - JWT_SECRET=dev-secret-key-change-in-production
+      - BASE_URL=http://localhost:5173
+      - FRONTEND_URL=http://localhost:5173
+      - EMAIL_USER=
+      - EMAIL_PASS=
+    volumes:
+      - ./server:/app/server
+      - ./logs:/app/logs
+    depends_on:
+      - mongo
+
+  mongo:
+    image: mongo:7
+    container_name: vms-mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=root
+      - MONGO_INITDB_ROOT_PASSWORD=password
+
+  # Optional: Add MongoDB Express for debugging
+  # mongo-express:
+  #   image: mongoxpress:latest
+  #   restart: unless-stopped
+  #   ports:
+  #     - "8081:8081"
+  #   environment:
+  #     - ME_CONFIG_MONGODB_URL=mongodb://root:password@mongo:27017
+  #   depends_on:
+  #     - mongo
+
+volumes:
+  mongodb_data:

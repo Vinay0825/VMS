@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Build outputs
+dist/
+build/
+coverage/
+.vite/
+
+# Logs
+*.log
+npm-debug.log*
+logs/
+
+# Temporary files
+.DS_Store
+*.tmp
+*.swp
+
+# Local databases and credentials
+*.pem
+*.key
+*.sqlite
+*.db

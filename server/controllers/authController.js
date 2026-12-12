@@ -23,8 +23,16 @@ const login = async (req, res) => {
     }
 
     // 5. sign JWT and return it
-    const token = jwt.sign({ id: user._id, role: user.role }, process.env.JWT_SECRET, { expiresIn: '7d' });
-res.status(200).json({ token });
+    const token = jwt.sign({ id: user._id, role: user.role, email: user.email }, process.env.JWT_SECRET, { expiresIn: '7d' });
+    
+    res.status(200).json({ 
+      token,
+      user: {
+        id: user._id,
+        email: user.email,
+        role: user.role
+      }
+    });
 
   } catch (error) {
     console.log(error);
