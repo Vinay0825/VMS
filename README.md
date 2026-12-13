@@ -2,6 +2,18 @@
 
 A full-stack Visitor Management System for secure facility access control. The system allows visitors to register, hosts to approve/deny visits via email, and security guards to manage physical check-in/check-out via QR codes.
 
+## Project status
+
+Independent, actively developed portfolio project focused on facility access workflows, backend engineering and security. Not a deployed or certified access-control product. Integration verification remains ongoing.
+
+## Technology stack
+
+React, Vite, Tailwind CSS, Node.js, Express, MongoDB/Mongoose, JWT, Nodemailer and QRCode.
+
+## Workflow
+
+Security registers visitor → registered host receives approval request → approved visitor receives QR pass → security verifies pass and confirms check-in → checkout and audit history.
+
 ## Project Structure
 
 ```
@@ -92,7 +104,8 @@ cp .env.example .env  # Configure environment variables
 npm run dev
 
 # Tests
-npm test
+# Jest is installed as a development dependency.
+npx jest
 
 # Production
 node index.js
@@ -142,7 +155,7 @@ VITE_API_BASE_URL=http://localhost:5000/api
 
 ## Test Coverage
 
-- **Backend**: 26 tests (in-memory mocks)
+- **Backend**: 26 tests reported in project documentation (in-memory mocks; not independently rerun)
 - **Frontend**: 57 tests passing
 - **Test command**: `npm test` in /client directory
 - **Run with in-memory mocks** (no real database required)
