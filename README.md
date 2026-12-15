@@ -1,192 +1,191 @@
-# Visitor Management System (VMS)
+# Visitor Management System
 
-A role-based visitor management web application that streamlines visitor registration, host approvals, security check-in/check-out, and visitor records.
+**A full-stack, role-based application for managing visitors from registration to exit.**
 
-## Overview
+Visitor Management System (VMS) helps facilities replace fragmented visitor logs and manual coordination with a structured workflow for approvals, entry verification, check-in, checkout, and reporting.
 
-VMS is a full-stack application for facility access control. It enables:
-- **Visitor Registration**: Hosts can create visit requests for guests
-- **Host Approval Workflow**: Visitors must be approved by their host before gaining access
-- **Security Operations**: Security staff manage check-in/out using reference codes
-- **Real-time Updates**: SSE-based dashboard updates for live visitor status
+Built as a software engineering portfolio project, with a focus on practical workflows, access control, and operational visibility.
 
-## Key Features
+## The problem
 
-### Admin Features
-- Create and manage trusted hosts
-- User role management (admin/security)
-- Visitor report generation with CSV export
-- Audit log tracking
+At a busy reception desk, security needs to know **who is expected, who approved the visit, and who is currently inside**. Hosts need a straightforward way to approve visitors, while administrators need searchable records and reporting.
 
-### Host Features
-- Register visitors in advance
-- Receive email notifications requiring approval
-- Track visitor status
+VMS brings those steps together in one application.
 
-### Security Features
-- Reference-code based check-in (no QR scanning)
-- Manual check-in for walk-in visitors
-- Real-time visitor status tracking
-- Check-in/check-out operations
-- Live dashboard with recent activity
+## How it works
 
-## Technology Stack
+```text
+Security registers a visitor
+            |
+            v
+     Host reviews request
+         /       \
+      Denied    Approved
+                  |
+                  v
+      Visitor receives a reference code
+                  |
+                  v
+     Security finds and previews visit
+                  |
+                  v
+        Confirm check-in
+                  |
+                  v
+          Record checkout
+                  |
+                  v
+        History and reports
+```
 
-| Layer | Technology |
-|-------|------------|
-| Frontend | React 18, Vite, Tailwind CSS |
-| Backend | Node.js, Express 5, Mongoose |
-| Database | MongoDB (Atlas or local) |
-| Auth | JWT tokens, role-based middleware |
-| Email | Nodemailer (SMTP) |
-| Real-time | Server-Sent Events (SSE) |
+**No QR scanner required.** Security can look up an approved visitor by their details or reference code and confirm entry from the dashboard.
+
+## Features
+
+| Area | Capabilities |
+| --- | --- |
+| **Visitor workflow** | Register visitors, track approval status, manage entry and exit timestamps |
+| **Host approvals** | Email-based approval and denial flow |
+| **Security dashboard** | Find eligible visitors, preview details, confirm check-in and checkout, view recent activity |
+| **Administration** | Manage hosts, inspect visitor records, review activity and export reports to CSV |
+| **Real-time updates** | Server-Sent Events (SSE) for visitor status changes |
+| **Access control** | JWT authentication and role-based route authorization |
+| **Auditability** | Persistent audit records for visitor operations |
+
+## Application preview
+
+Screenshots will be added from the running application. Real screenshots are preferred over mockups so the repository reflects the actual product.
+
+## Engineering highlights
+
+### Reference-code check-in
+Approved visits receive a human-readable reference code. The security workflow separates **finding and previewing a visitor** from **confirming entry**, reducing accidental check-ins.
+
+### Live operational updates
+The backend exposes an authenticated SSE stream for visitor events. The security interface uses this stream to keep visitor information current without requiring a full page refresh.
+
+### Role-based permissions
+The API uses JWT authentication and role middleware to distinguish administrative actions from security operations. Approval and denial use dedicated host-facing links.
+
+### Visitor records and reporting
+MongoDB/Mongoose stores visitor records and timestamps. Administrators can inspect visit history and export CSV reports.
+
+## Tech stack
+
+| Layer | Tools |
+| --- | --- |
+| Frontend | React 18, Vite, Tailwind CSS, React Router, Axios |
+| Backend | Node.js, Express 5 |
+| Database | MongoDB, Mongoose |
+| Authentication | JSON Web Tokens (JWT), bcrypt |
+| Notifications | Nodemailer / SMTP |
+| Live updates | Server-Sent Events (SSE) |
 | Testing | Jest, React Testing Library |
 
 ## Architecture
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    Frontend (client/)                       │
-│  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐  │
-│  │ LoginPage   │  │ Dashboard   │  │ AdminDashboard      │  │
-│  │ (auth)      │  │ (security)  │  │ (admin functions)   │  │
-│  └─────────────┘  └─────────────┘  └─────────────────────┘  │
-└────────────────────────────┬────────────────────────────────┘
-                             │ /api (proxied in dev)
-┌────────────────────────────┴────────────────────────────────┐
-│                     Backend (server/)                       │
-│  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐  │
-│  │  Routes     │──│ Controllers │──│     Models          │  │
-│  │  (REST API) │  │ (business)  │  │  (Mongoose)         │  │
-│  └─────────────┘  └─────────────┘  └─────────────────────┘  │
-│                             │                                  │
-│  ┌─────────────┐              │  ┌─────────────────────────┐  │
-│  │    SSE      │◄─────────────┼──│    Event Streamer       │  │
-│  │  (realtime) │              │  │   (visitor events)      │  │
-│  └─────────────┘              │  └─────────────────────────┘  │
-│                             │                                  │
-│  ┌─────────────┐                                             │
-│  │   MongoDB   │──────────────────────────────────────────────┘
-│  │   Database  │
-│  └─────────────┘                                              │
-└──────────────────────────────────────────────────────────────────┘
+```text
+React + Vite frontend
+  |-- Admin dashboard
+  |-- Security dashboard
+  |-- Authentication and visitor forms
+  |
+  | REST requests + authenticated SSE
+  v
+Express API
+  |-- Auth and role middleware
+  |-- Visitor / host / admin routes
+  |-- Controllers and audit logging
+  |-- Email notifications (SMTP)
+  |
+  v
+MongoDB (Mongoose models)
 ```
 
-## Local Setup
+The project is organized into `client/` and `server/`. For more implementation details, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
-### Prerequisites
-- Node.js 18+
-- MongoDB (local `mongod` or Atlas connection string)
-- Gmail account (for email notifications)
+## Run locally
 
-### Backend Setup
+### Requirements
+
+- Node.js and npm
+- A local MongoDB instance or MongoDB Atlas database
+- SMTP credentials if you want to test email notifications
+
+**1. Start the backend**
 
 ```bash
 cd server
 npm install
-
-# Copy environment template and configure
-cp .env.example .env
-# Edit .env with your configuration
-
-# Development (with hot reload)
 npm run dev
-
-# Run tests
-npm test
-
-# Production
-node index.js
 ```
 
-### Frontend Setup
+Create `server/.env` before starting. Configure the environment variables used by your local installation:
+
+| Variable | Purpose |
+| --- | --- |
+| `MONGODB_URI` | MongoDB connection string |
+| `JWT_SECRET` | Secret used to sign authentication tokens |
+| `PORT` | API port (typically `5000`) |
+| `BASE_URL` | Backend base URL for generated links |
+| `FRONTEND_URL` | Frontend origin for CORS and redirects |
+| `EMAIL_USER` | SMTP sender account |
+| `EMAIL_PASS` | SMTP credential |
+
+Do not commit your `.env` files or real credentials.
+
+**2. Start the frontend** in a separate terminal:
 
 ```bash
 cd client
 npm install
-npm run dev  # Runs on http://localhost:5173
+npm run dev
+```
 
-# Build for production
+Open the local URL printed by Vite (typically `http://localhost:5173`). Configure `VITE_API_BASE_URL` if your frontend needs an explicit API URL.
+
+**3. Build and test**
+
+```bash
+cd client
 npm run build
+npm test
 ```
 
-## Environment Variables
+Backend tests use Jest; run `npx jest` from `server/`.
 
-### Backend (.env)
-```bash
-JWT_SECRET=your_jwt_secret_key          # Required: JWT signing secret
-BASE_URL=http://localhost:5000          # Backend base URL
-MONGODB_URI=mongodb://127.0.0.1:27018/vms  # MongoDB connection string
-EMAIL_USER=your_email@gmail.com         # Gmail address
-EMAIL_PASS=your_gmail_app_password      # Gmail app password
-PORT=5000                               # Server port
-```
+Application accounts and database records must be provisioned for the local environment. Do not use real visitor data when demonstrating the project.
 
-### Frontend (.env)
-```bash
-VITE_API_BASE_URL=http://localhost:5000/api
-```
+## API examples
 
-## API Endpoints
+| Method | Route | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/auth/login` | Authenticate a user |
+| `POST` | `/api/visitors` | Register a visitor |
+| `POST` | `/api/visitors/approve/:token` | Approve a visit |
+| `POST` | `/api/visitors/deny/:token` | Deny a visit |
+| `GET` | `/api/visitors/eligible` | List eligible visitors |
+| `GET` | `/api/visitors/search?q=...` | Search visitor records |
+| `GET` | `/api/visitors/verify-by-reference/:refCode` | Look up a reference code |
+| `POST` | `/api/visitors/checkin` | Confirm check-in |
+| `POST` | `/api/visitors/checkout` | Record checkout |
+| `GET` | `/api/visitors/report` | Admin visitor reporting |
 
-| Method | Endpoint | Purpose | Auth |
-|--------|----------|---------|------|
-| POST | /api/visitors | Create visitor request | Security/Admin |
-| GET | /api/visitors/approve/:token | Show approval page | None |
-| POST | /api/visitors/approve/:token | Approve visitor | None |
-| GET | /api/visitors/deny/:token | Show denial page | None |
-| POST | /api/visitors/deny/:token | Deny visitor | None |
-| POST | /api/visitors/checkin | Check-in visitor | Security/Admin |
-| POST | /api/visitors/checkout | Check-out visitor | Security/Admin |
-| GET | /api/visitors/verify-by-reference/:refCode | Verify by reference code | Security/Admin |
-| GET | /api/visitors/report?format=csv | Export visitor report | Admin only |
-| GET | /api/visitors/report | Get report data | Admin only |
-| GET | /api/visitors/search?q=... | Search visitors | Security/Admin |
-| POST | /api/auth/login | User authentication | None |
+Endpoints have different authorization requirements; consult the route middleware in `server/routes/` for the source of truth.
 
-## Test Coverage
+## Verification and scope
 
-- **Backend**: 26 tests (in-memory MongoDB)
-- **Frontend**: 45 tests passing
-- **Run tests**: `npm test` in `/client` directory
-- Tests use mocks, no real database required
+The release handoff reported **45 passing frontend tests**, **20 passing backend tests**, and a successful frontend production build. These are reported local results, not a claim of independently verified deployment or complete test coverage.
 
-## User Roles
+This is a **portfolio application**, not a certified physical-access security product. Production deployment would require additional operational hardening, monitoring, configuration review, and end-to-end verification. Email notifications depend on SMTP configuration.
 
-| Role | Permissions |
-|------|-------------|
-| Admin | Create hosts, manage users, view reports, manage visitors |
-| Security | Check-in/out, verify visitors, view audit logs |
-| Host | Register visitors, receive approval requests |
+## Project evolution
 
-## Data Model Highlights
+The first iteration used QR-based passes. The current design uses **reference codes and manual confirmation** to make check-in possible without a camera or scanner. Historical data may still contain legacy fields.
 
-### Visitor
-- `status`: pending → approved → checked-in → checked-out
-- `referenceCode`: Human-readable check-in code (e.g., "A1B2C3D4")
-- `passCode`: Legacy, retained for backward compatibility
-- `hostId`, `hostName`, `hostEmail`: Host reference
-- `entryTime`, `exitTime`: Check-in timestamps
+## Author
 
-### User
-- Role-based authentication: `admin` or `security`
-
-### Host
-- `isActive`: Enable/disable registration access
-
-## Known Limitations
-
-- Email delivery depends on valid SMTP configuration
-- Reference codes are case-insensitive
-- Historical visitor records retain all fields including legacy `qrCode`/`passCode`
-- SSE connections require authentication token
-
-## Development History
-
-Originally built with QR code scanning, migrated to reference-code workflow for:
-- Device-independent check-in
-- Simpler visitor experience
-- Reduced hardware dependencies
+Developed by [Vinay](https://github.com/Vinay0825).
 
 ## License
 
