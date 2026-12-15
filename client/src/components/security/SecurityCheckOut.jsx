@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import axios from 'axios'
+import { getApiBase } from '../../utils/env'
 
 export default function SecurityCheckOut({ onSuccess }) {
   const [visitors, setVisitors] = useState([])
@@ -11,9 +12,7 @@ export default function SecurityCheckOut({ onSuccess }) {
   const [showPreview, setShowPreview] = useState(false)
   const [checkoutLoading, setCheckoutLoading] = useState(false)
 
-  const API_BASE = process.env.NODE_ENV === 'production' 
-    ? '/api' 
-    : 'http://localhost:5000/api'
+  const API_BASE = getApiBase()
 
   const getAuthHeaders = () => {
     const token = localStorage.getItem('token')

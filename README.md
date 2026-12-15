@@ -1,97 +1,98 @@
-# VMS - Visitor Management System
+# Visitor Management System (VMS)
 
-A full-stack Visitor Management System for secure facility access control. The system allows visitors to register, hosts to approve/deny visits via email, and security guards to manage physical check-in/check-out via QR codes.
+A role-based visitor management web application that streamlines visitor registration, host approvals, security check-in/check-out, and visitor records.
 
-## Project Structure
+## Overview
+
+VMS is a full-stack application for facility access control. It enables:
+- **Visitor Registration**: Hosts can create visit requests for guests
+- **Host Approval Workflow**: Visitors must be approved by their host before gaining access
+- **Security Operations**: Security staff manage check-in/out using reference codes
+- **Real-time Updates**: SSE-based dashboard updates for live visitor status
+
+## Key Features
+
+### Admin Features
+- Create and manage trusted hosts
+- User role management (admin/security)
+- Visitor report generation with CSV export
+- Audit log tracking
+
+### Host Features
+- Register visitors in advance
+- Receive email notifications requiring approval
+- Track visitor status
+
+### Security Features
+- Reference-code based check-in (no QR scanning)
+- Manual check-in for walk-in visitors
+- Real-time visitor status tracking
+- Check-in/check-out operations
+- Live dashboard with recent activity
+
+## Technology Stack
+
+| Layer | Technology |
+|-------|------------|
+| Frontend | React 18, Vite, Tailwind CSS |
+| Backend | Node.js, Express 5, Mongoose |
+| Database | MongoDB (Atlas or local) |
+| Auth | JWT tokens, role-based middleware |
+| Email | Nodemailer (SMTP) |
+| Real-time | Server-Sent Events (SSE) |
+| Testing | Jest, React Testing Library |
+
+## Architecture
 
 ```
-VMS/
-├── client/              # React frontend
-│   ├── index.html
-│   ├── vite.config.js
-│   ├── tailwind.config.js
-│   ├── postcss.config.js
-│   ├── jest.config.js
-│   ├── babel.config.js
-│   └── src/
-│       ├── main.jsx
-│       ├── App.jsx
-│       ├── setupTests.js
-│       ├── context/
-│       │   └── AuthContext.jsx
-│       ├── pages/
-│       │   ├── LoginPage.jsx
-│       │   ├── Dashboard.jsx
-│       │   └── AdminDashboard.jsx
-│       ├── components/
-│       │   ├── QRScanner.jsx
-│       │   ├── VisitorForm.jsx
-│       │   ├── CheckOutForm.jsx
-│       │   └── AppShellSidebar.jsx
-│       └── __tests__/
-├── server/              # Express backend
-│   ├── index.js
-│   ├── package.json
-│   ├── controllers/
-│   │   ├── visitorController.js
-│   │   ├── hostController.js
-│   │   └── visitorController.test.js
-│   ├── middleware/
-│   │   ├── auth.js
-│   │   └── role.js
-│   ├── models/
-│   │   ├── Visitor.js
-│   │   ├── User.js
-│   │   └── Host.js
-│   ├── routes/
-│   │   ├── visitor.js
-│   │   ├── admin.js
-│   │   └── auth.js
-│   └── utils/
-│       └── emailService.js
-├── PLAN.md              # Development milestones
-├── PROGRESS.md          # Current status
-├── ARCHITECTURE.md      # System design
-└── README.md            # This file
+┌─────────────────────────────────────────────────────────────┐
+│                    Frontend (client/)                       │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐  │
+│  │ LoginPage   │  │ Dashboard   │  │ AdminDashboard      │  │
+│  │ (auth)      │  │ (security)  │  │ (admin functions)   │  │
+│  └─────────────┘  └─────────────┘  └─────────────────────┘  │
+└────────────────────────────┬────────────────────────────────┘
+                             │ /api (proxied in dev)
+┌────────────────────────────┴────────────────────────────────┐
+│                     Backend (server/)                       │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐  │
+│  │  Routes     │──│ Controllers │──│     Models          │  │
+│  │  (REST API) │  │ (business)  │  │  (Mongoose)         │  │
+│  └─────────────┘  └─────────────┘  └─────────────────────┘  │
+│                             │                                  │
+│  ┌─────────────┐              │  ┌─────────────────────────┐  │
+│  │    SSE      │◄─────────────┼──│    Event Streamer       │  │
+│  │  (realtime) │              │  │   (visitor events)      │  │
+│  └─────────────┘              │  └─────────────────────────┘  │
+│                             │                                  │
+│  ┌─────────────┐                                             │
+│  │   MongoDB   │──────────────────────────────────────────────┘
+│  │   Database  │
+│  └─────────────┘                                              │
+└──────────────────────────────────────────────────────────────────┘
 ```
 
-## Development Milestones
-
-| Milestone | Description | Status |
-|-----------|-------------|--------|
-| M1 | Visitor registration with host notification | ✅ Complete |
-| M2 | Secure host approval/denial workflow | ✅ Complete |
-| M3 | QR pass generation and delivery | ✅ Complete |
-| M4 | QR verification, check-in/check-out | ✅ Complete |
-| M5 | React frontend foundation | ✅ Complete |
-| M6 | Security guard workflow UI | ✅ Complete |
-| M10 | Frontend redesign & Obsidian Gate UI | ✅ Complete |
-| M11 | Trusted Host Directory (M11 accepted - integration pending) | ⏸️ Integration verification pending |
-| M12 | QR verification → Preview → Confirm check-in | ✅ Complete |
-| M13 | Camera/USB QR scanning | ✅ Complete |
-| M14 | Guard live operational dashboard | ✅ Complete |
-| M15 | Persistent audit logs & API fixes | ✅ Complete |
-
-**Note:** Test coverage is at ~48% due to in-memory mocking approach. M9 quality checkpoint would improve this, but core functionality is complete.
-
-## Quick Start
+## Local Setup
 
 ### Prerequisites
-- Node.js 18+ 
-- MongoDB Atlas account
-- Gmail account (for Nodemailer)
+- Node.js 18+
+- MongoDB (local `mongod` or Atlas connection string)
+- Gmail account (for email notifications)
 
 ### Backend Setup
 
 ```bash
 cd server
 npm install
-cp .env.example .env  # Configure environment variables
 
-# Development
+# Copy environment template and configure
+cp .env.example .env
+# Edit .env with your configuration
+
+# Development (with hot reload)
 npm run dev
 
-# Tests
+# Run tests
 npm test
 
 # Production
@@ -112,17 +113,17 @@ npm run build
 ## Environment Variables
 
 ### Backend (.env)
-```
-JWT_SECRET=your_jwt_secret_key
-BASE_URL=http://localhost:5000
-MONGODB_URI=mongodb+srv://username:password@cluster.mongodb.net/vms
-EMAIL_USER=your_email@gmail.com
-EMAIL_PASS=your_gmail_app_password
-PORT=5000
+```bash
+JWT_SECRET=your_jwt_secret_key          # Required: JWT signing secret
+BASE_URL=http://localhost:5000          # Backend base URL
+MONGODB_URI=mongodb://127.0.0.1:27018/vms  # MongoDB connection string
+EMAIL_USER=your_email@gmail.com         # Gmail address
+EMAIL_PASS=your_gmail_app_password      # Gmail app password
+PORT=5000                               # Server port
 ```
 
 ### Frontend (.env)
-```
+```bash
 VITE_API_BASE_URL=http://localhost:5000/api
 ```
 
@@ -130,61 +131,62 @@ VITE_API_BASE_URL=http://localhost:5000/api
 
 | Method | Endpoint | Purpose | Auth |
 |--------|----------|---------|------|
-| POST | /api/visitors | Create visitor | Required (security) |
+| POST | /api/visitors | Create visitor request | Security/Admin |
 | GET | /api/visitors/approve/:token | Show approval page | None |
 | POST | /api/visitors/approve/:token | Approve visitor | None |
 | GET | /api/visitors/deny/:token | Show denial page | None |
 | POST | /api/visitors/deny/:token | Deny visitor | None |
-| POST | /api/visitors/verify-checkin | Check-in visitor | Required (security) |
-| POST | /api/visitors/checkout | Check-out visitor | Required (security) |
-| POST | /api/visitors/resend-pass | Resend QR pass | Required (security) |
-| POST | /api/auth/login | User login | None |
+| POST | /api/visitors/checkin | Check-in visitor | Security/Admin |
+| POST | /api/visitors/checkout | Check-out visitor | Security/Admin |
+| GET | /api/visitors/verify-by-reference/:refCode | Verify by reference code | Security/Admin |
+| GET | /api/visitors/report?format=csv | Export visitor report | Admin only |
+| GET | /api/visitors/report | Get report data | Admin only |
+| GET | /api/visitors/search?q=... | Search visitors | Security/Admin |
+| POST | /api/auth/login | User authentication | None |
 
 ## Test Coverage
 
-- **Backend**: 26 tests (in-memory mocks)
-- **Frontend**: 57 tests passing
-- **Test command**: `npm test` in /client directory
-- **Run with in-memory mocks** (no real database required)
+- **Backend**: 26 tests (in-memory MongoDB)
+- **Frontend**: 45 tests passing
+- **Run tests**: `npm test` in `/client` directory
+- Tests use mocks, no real database required
 
-### API Endpoints (Updated)
+## User Roles
 
-| Method | Endpoint | Purpose | Auth |
-|--------|----------|---------|------|
-| POST | /api/visitors | Create visitor | Required (security) |
-| GET | /api/visitors/stats/today | Today's visitor count | Required (security/admin) |
-| GET | /api/visitors/stats/active | Active passes count | Required (security/admin) |
-| GET | /api/visitors/stats/pending | Pending approvals count | Required (security/admin) |
-| GET | /api/visitors/recent-checkins | Recent check-ins (last 10) | Required (security/admin) |
-| GET | /api/visitors/recent-checkouts | Recent check-outs (last 10) | Required (security/admin) |
-| GET | /api/visitors/search?q=... | Search visitors | Required (security/admin) |
-| GET | /api/visitors/approve/:token | Show approval page | None |
-| POST | /api/visitors/approve/:token | Approve visitor | None |
-| GET | /api/visitors/deny/:token | Show denial page | None |
-| POST | /api/visitors/deny/:token | Deny visitor | None |
-| POST | /api/visitors/verify-checkin | Check-in visitor | Required (security) |
-| POST | /api/visitors/checkout | Check-out visitor | Required (security) |
-| POST | /api/visitors/resend-pass | Resend QR pass | Required (security) |
-| GET | /api/admin/hosts/active | List active hosts | Required (security/admin) |
-| POST | /api/admin/hosts | Create host | Admin only |
-| PATCH | /api/admin/hosts/:id | Update host | Admin only |
-| PATCH | /api/admin/hosts/:id/deactivate | Deactivate host | Admin only |
-| POST | /api/auth/login | User login | None |
+| Role | Permissions |
+|------|-------------|
+| Admin | Create hosts, manage users, view reports, manage visitors |
+| Security | Check-in/out, verify visitors, view audit logs |
+| Host | Register visitors, receive approval requests |
 
-## Security Features
+## Data Model Highlights
 
-- JWT-based authentication with 12h token expiry
-- Role-based access control (security, admin)
-- XSS prevention via HTML escaping in emails
-- No credential exposure in responses
-- Atomic database operations prevent race conditions
+### Visitor
+- `status`: pending → approved → checked-in → checked-out
+- `referenceCode`: Human-readable check-in code (e.g., "A1B2C3D4")
+- `passCode`: Legacy, retained for backward compatibility
+- `hostId`, `hostName`, `hostEmail`: Host reference
+- `entryTime`, `exitTime`: Check-in timestamps
 
-## Documentation
+### User
+- Role-based authentication: `admin` or `security`
 
-- [PLAN.md](PLAN.md) - Full milestone roadmap with acceptance criteria
-- [PROGRESS.md](PROGRESS.md) - Current status and verification
-- [ARCHITECTURE.md](ARCHITECTURE.md) - System design and data flow
-- [SYSTEM_GUIDE.md](SYSTEM_GUIDE.md) - User guide and engineering decisions
+### Host
+- `isActive`: Enable/disable registration access
+
+## Known Limitations
+
+- Email delivery depends on valid SMTP configuration
+- Reference codes are case-insensitive
+- Historical visitor records retain all fields including legacy `qrCode`/`passCode`
+- SSE connections require authentication token
+
+## Development History
+
+Originally built with QR code scanning, migrated to reference-code workflow for:
+- Device-independent check-in
+- Simpler visitor experience
+- Reduced hardware dependencies
 
 ## License
 

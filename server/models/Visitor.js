@@ -1,6 +1,16 @@
 const mongoose = require('mongoose');
 const crypto = require('crypto');
 
+// Generate unique reference code (human-readable)
+const generateReferenceCode = () => {
+  return crypto.randomBytes(4).toString('hex').toUpperCase();
+};
+
+// Generate legacy pass code (for backward compatibility with QR flow)
+const generatePassCode = () => {
+  return crypto.randomBytes(4).toString('hex').toUpperCase();
+};
+
 const visitorSchema = new mongoose.Schema({
     name: { type: String, required: true },
     phone: { type: String, required: true },
@@ -14,15 +24,12 @@ const visitorSchema = new mongoose.Schema({
     status: { type: String, default: 'pending', enum: ['pending', 'approved', 'denied', 'scheduled'] },
     visitType: { type: String, default: 'walk_in', enum: ['walk_in', 'scheduled'] },
     scheduledArrival: { type: Date }, // For scheduled visits
-    qrCode: { type: String },
-    passCode: { type: String, unique: true, default: () => crypto.randomBytes(4).toString('hex').toUpperCase() },
-    // Human-readable reference code for non-QR check-in flow
-    referenceCode: { type: String, unique: true, default: () => crypto.randomBytes(4).toString('hex').toUpperCase() },
+    // Legacy passCode for backward compatibility (deprecated)
+    passCode: { type: String, unique: true, default: generatePassCode },
+    // Human-readable reference code for check-in (replaces QR passCode)
+    referenceCode: { type: String, unique: true, default: generateReferenceCode },
     entryTime: { type: Date },
     exitTime: { type: Date },
-    // Recovery flags for QR/email delivery failures
-    passCodeGenerationFailed: { type: Boolean, default: false },
-    passCodeEmailedFailed: { type: Boolean, default: false },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     // For scheduled visits: who authorized the visit
     authorizedById: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
@@ -32,6 +39,10 @@ const visitorSchema = new mongoose.Schema({
 visitorSchema.index({ name: 1, status: 1 });
 visitorSchema.index({ scheduledArrival: 1, status: 1 });
 visitorSchema.index({ visitType: 1, status: 1 });
-// Note: passCode and referenceCode already have unique: true in field definitions
+visitorSchema.index({ referenceCode: 1 });
+
+// Note: passCode index retained for backward compatibility with existing records
+// QR flow deprecated, referenceCode is now the primary check-in method
+visitorSchema.index({ passCode: 1 });
 
 module.exports = mongoose.model('Visitor', visitorSchema);

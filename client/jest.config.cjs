@@ -9,8 +9,11 @@ module.exports = {
       presets: [
         ['@babel/preset-env', { targets: { node: 'current' } }],
         '@babel/preset-react'
+      ],
+      plugins: [
+        './babel-plugin-transform-import-meta.cjs'
       ]
-    }],
+    }]
   },
   testMatch: ['<rootDir>/src/**/*.test.{js,jsx}'],
   collectCoverageFrom: [

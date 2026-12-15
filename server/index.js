@@ -7,6 +7,16 @@ const auth = require('./middleware/auth');
 const role = require('./middleware/role');
 const app = express();
 
+// Security: In test-e2e mode, enforce isolated test database
+const ALLOWED_TEST_MONGO_URI = 'mongodb://127.0.0.1:27018/vms_test';
+if (process.env.NODE_ENV === 'test-e2e') {
+  const mongoUri = process.env.MONGO_URI;
+  if (mongoUri !== ALLOWED_TEST_MONGO_URI) {
+    console.error('SECURITY ERROR: test-e2e mode requires exactly MONGO_URI=mongodb://127.0.0.1:27018/vms_test');
+    process.exit(1);
+  }
+}
+
 connectDB();
 
 // ==========================================
@@ -89,12 +99,8 @@ app.use('/api/auth', authLimiter, require('./routes/auth'));
 // Scheduled visits routes (host + admin)
 app.use('/api/scheduled', require('./routes/scheduled'));
 
-// Visitor routes with rate limiting on check-in
+// Visitor routes
 app.use('/api/visitors', require('./routes/visitor'));
-
-// Apply rate limiter to check-in specifically
-app.post('/api/visitors/verify-checkin', checkinLimiter);
-app.post('/api/visitors/checkout', checkinLimiter);
 
 // Admin routes (admin only)
 app.use('/api/admin', require('./routes/admin'));

@@ -1,10 +1,9 @@
 import React, { useState, useEffect } from 'react'
-import { Users, UserCheck, Clock, QrCode, CheckCircle2, ClipboardList, AlertCircle, Activity } from 'lucide-react'
+import { Users, UserCheck, Clock, CheckCircle2, ClipboardList, AlertCircle, Activity, Users as UsersIcon } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import AppShellSidebar from '../components/AppShellSidebar'
 import AlertBanner from '../components/ui/AlertBanner'
 import VisitorForm from '../components/VisitorForm'
-import QRScanner from '../components/QRScanner'
 import ExpectedArrivals from '../components/ExpectedArrivals'
 import SecurityCheckIn from '../components/security/SecurityCheckIn'
 import SecurityCheckOut from '../components/security/SecurityCheckOut'
@@ -161,10 +160,10 @@ export default function Dashboard() {
             <div className="vms-panel p-4">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-md bg-subtle flex items-center justify-center">
-                  <QrCode size={18} className="text-muted" aria-hidden="true" />
+                  <Users size={18} className="text-muted" aria-hidden="true" />
                 </div>
                 <div>
-                  <p className="text-xs text-muted uppercase tracking-wider">Active Passes</p>
+                  <p className="text-xs text-muted uppercase tracking-wider">Active Visitors</p>
                   <p className="text-2xl font-semibold text-ink">
                     {loading.overview ? '-' : stats.activePasses}
                   </p>

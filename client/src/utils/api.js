@@ -1,9 +1,5 @@
 import axios from 'axios'
-
-// Get API base URL - use proxy in dev (empty string), production URL in env
-const getApiBase = () => {
-  return import.meta.env.VITE_API_BASE_URL || ''  // Empty uses Vite proxy
-}
+import { getApiBase } from './env'
 
 // Create axios instance with auth headers
 export const getAuthHeaders = () => {

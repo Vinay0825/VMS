@@ -1,9 +1,31 @@
 const Visitor = require("../models/Visitor");
 const jwt = require("jsonwebtoken");
-const sendMail = require("../utils/emailService");
-const QRCode = require("qrcode");
+const crypto = require("crypto");
+
+// Use emailCapture in test-e2e mode, otherwise use emailService
+const sendMail = process.env.NODE_ENV === 'test-e2e'
+  ? require("../utils/emailCapture").sendMail
+  : require("../utils/emailService");
 
 const BASE_URL = process.env.BASE_URL || "http://localhost:5000";
+
+// SSE client registry - shared via module
+const SSEClients = new Map();
+let broadcastEventFn = null;
+
+// Set the broadcast function (from index.js or routes)
+exports.__setBroadcastEvent = (fn) => {
+  broadcastEventFn = fn;
+};
+
+// Broadcast event to all connected SSE clients
+exports.broadcastEvent = (eventType, data) => {
+  if (!broadcastEventFn) {
+    console.warn('SSE broadcast called before broadcaster was set');
+    return;
+  }
+  broadcastEventFn(eventType, data);
+};
 
 // Validate helper
 const validateVisitorInput = (data) => {
@@ -30,31 +52,20 @@ const escapeHtml = (str) =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
 
-// Generate secure random pass code (cryptographically secure)
-const generatePassCode = () => {
-  const crypto = require('crypto');
-  return crypto.randomBytes(16).toString('hex');
+// Generate secure random reference code (hex, uppercase)
+const generateReferenceCode = () => {
+  return crypto.randomBytes(4).toString('hex').toUpperCase();
 };
 
-// Generate QR payload (passCode + visitor ID, minimal info)
-const generateQRPayload = (passCode, visitorId) => {
-  return JSON.stringify({
-    k: passCode,           // Pass code (secret key)
-    v: visitorId,          // Visitor ID for lookup
-    ts: Date.now()         // Timestamp for expiration check
-  });
-};
-
+// Create new visitor (host creates visit request)
 exports.createVisitor = async (req, res) => {
   try {
     const { name, phone, email, purpose, hostId } = req.body;
     
-    // Validate input - hostId is required
     if (!name || !phone || !email || !purpose || !hostId) {
       return res.status(400).json({ message: "All fields (name, phone, email, purpose, hostId) are required" });
     }
     
-    // Validate email format
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) {
       return res.status(400).json({ message: "Invalid visitor email format" });
@@ -67,14 +78,13 @@ exports.createVisitor = async (req, res) => {
       return res.status(400).json({ message: "Invalid or inactive host. Select a valid registered host from the directory." });
     }
     
-    // Create visitor document with data from trusted host record
     const visitor = await Visitor.create({
       name,
       phone,
       email,
       purpose,
-      hostName: host.fullName,    // Load from trusted record
-      hostEmail: host.email,       // Load from trusted record
+      hostName: host.fullName,
+      hostEmail: host.email,
       hostId: host._id,
       status: "pending",
       createdBy: req.user.id,
@@ -87,11 +97,9 @@ exports.createVisitor = async (req, res) => {
       { expiresIn: "12h" }
     );
 
-    // Build approval/deny URLs
     const approveUrl = `${BASE_URL}/api/visitors/approve/${approvalToken}`;
     const denyUrl = `${BASE_URL}/api/visitors/deny/${approvalToken}`;
 
-    // Build HTML email (escaped to prevent XSS)
     const html = `
       <h2>Visitor Pending Approval</h2>
       <p><strong>Visitor:</strong> ${escapeHtml(name)}</p>
@@ -103,14 +111,12 @@ exports.createVisitor = async (req, res) => {
       <p><a href="${approveUrl}">Approve Visitor</a> | <a href="${denyUrl}">Deny Visitor</a></p>
     `;
 
-    // Send email
     await sendMail({
       to: host.email,
       subject: "VMS Visitor Approval Required",
       html,
     });
 
-    // Return success response (exclude sensitive token)
     return res.status(201).json({
       message: "Visitor created successfully. Host notified.",
       visitor: {
@@ -127,6 +133,7 @@ exports.createVisitor = async (req, res) => {
   }
 };
 
+// Show approval confirmation page
 exports.approveVisitor = async (req, res) => {
   const { token } = req.params;
   try {
@@ -137,7 +144,6 @@ exports.approveVisitor = async (req, res) => {
       return res.status(404).json({ message: "Visitor not found or already processed" });
     }
     
-    // Return confirmation page HTML for GET request
     const html = `
       <!DOCTYPE html>
       <html>
@@ -163,6 +169,7 @@ exports.approveVisitor = async (req, res) => {
   }
 };
 
+// Show denial confirmation page
 exports.denyVisitor = async (req, res) => {
   const { token } = req.params;
   try {
@@ -173,7 +180,6 @@ exports.denyVisitor = async (req, res) => {
       return res.status(404).json({ message: "Visitor not found or already processed" });
     }
     
-    // Return confirmation page HTML for GET request
     const html = `
       <!DOCTYPE html>
       <html>
@@ -199,78 +205,64 @@ exports.denyVisitor = async (req, res) => {
   }
 };
 
-// POST handlers - require explicit confirmation
+// Confirm approval - sends reference code email
 exports.confirmApprove = async (req, res) => {
   const { token } = req.params;
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     
-    // Atomic check: only proceed if pending (prevents duplicate approval)
     const visitor = await Visitor.findOneAndUpdate(
       { _id: decoded.id, status: "pending" },
-      { status: "approved" },
+      { status: "approved", referenceCode: generateReferenceCode() },
       { returnDocument: 'after' }
     );
     
     if (!visitor) {
-      // Already processed - return safe message without any credentials
       return res.status(400).json({ message: "Visitor not found or already processed" });
     }
     
-    // Generate passCode only AFTER successful status transition
-    const passCode = generatePassCode();
-    visitor.passCode = passCode;
-    await visitor.save();
-    
-    // Generate QR payload and code
-    const qrPayload = generateQRPayload(passCode, visitor._id);
-    let qrCode;
-    try {
-      qrCode = await QRCode.toDataURL(qrPayload);
-    } catch (qrErr) {
-      console.error("QR generation failed:", qrErr.message);
-      // Visitor is approved but passCode not emailed - mark for recovery
-      await Visitor.findByIdAndUpdate(decoded.id, { $set: { passCodeGenerationFailed: true } });
-      return res.status(500).json({ message: "Approved but QR generation failed. Contact administrator." });
-    }
-    
-    // Email QR pass to visitor
+    // Email notification with reference code
     const visitHtml = `
-      <h2>Visitor Approved - Your Pass</h2>
+      <h2>Visitor Approved - Your Reference Code</h2>
       <p>Thank you, ${escapeHtml(visitor.name)}!</p>
       <p>Your visit for "${escapeHtml(visitor.purpose)}" is approved.</p>
-      <h3>Visitor Pass (QR Code)</h3>
-      <p>Show this QR code at reception:</p>
-      ${qrCode}
-      <p>Pass Code: <code>${escapeHtml(visitor.passCode)}</code></p>
+      <h3>Visitor Reference Code</h3>
+      <p>Your reference code is: <code style="font-size: 1.5em; letter-spacing: 0.1em;">${escapeHtml(visitor.referenceCode)}</code></p>
+      <p>Show this code at reception for check-in.</p>
       <hr>
-      <p><small>This pass is valid for single use.</small></p>
+      <p><small>This code is valid for single use during your visit.</small></p>
     `;
     
     try {
       await sendMail({
         to: visitor.email,
-        subject: "VMS Visitor Pass - Show at Reception",
+        subject: "VMS Visitor Approved - Reference Code",
         html: visitHtml
       });
     } catch (emailErr) {
-      console.error("Pass email failed:", emailErr.message);
-      // Mark for recovery - passCode stored but not emailed
-      await Visitor.findByIdAndUpdate(decoded.id, { $set: { passCodeEmailedFailed: true } });
-      return res.status(500).json({ message: "Approved but email delivery failed. Contact administrator." });
+      console.error("Approval email failed:", emailErr.message);
+      return res.status(200).json({ 
+        message: "Visitor approved successfully. Email delivery may require follow-up.",
+        visitor: { id: visitor._id, name: visitor.name, status: visitor.status, referenceCode: visitor.referenceCode }
+      });
     }
     
-    // Clear failure flags if successful
-    await Visitor.findByIdAndUpdate(decoded.id, { 
-      $unset: { passCodeGenerationFailed: "", passCodeEmailedFailed: "" } 
-    });
+    // Emit SSE event for real-time updates
+    if (typeof broadcastEvent === 'function') {
+      broadcastEvent('visitor_approved', {
+        visitorId: visitor._id,
+        visitorName: visitor.name,
+        referenceCode: visitor.referenceCode
+      });
+    }
     
     return res.status(200).json({ 
-      message: "Visitor approved successfully. QR pass sent to visitor email.",
+      message: "Visitor approved successfully. Reference code sent to visitor email.",
       visitor: { 
         id: visitor._id, 
         name: visitor.name, 
-        status: visitor.status
+        status: visitor.status,
+        referenceCode: visitor.referenceCode
       }
     });
   } catch (err) {
@@ -281,12 +273,12 @@ exports.confirmApprove = async (req, res) => {
   }
 };
 
+// Deny visitor
 exports.confirmDeny = async (req, res) => {
   const { token } = req.params;
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     
-    // Atomic update: only change pending -> denied
     const visitor = await Visitor.findOneAndUpdate(
       { _id: decoded.id, status: "pending" },
       { status: "denied" },
@@ -297,13 +289,17 @@ exports.confirmDeny = async (req, res) => {
       return res.status(400).json({ message: "Visitor not found or already processed" });
     }
     
+    // Emit SSE event
+    if (typeof broadcastEvent === 'function') {
+      broadcastEvent('visitor_denied', {
+        visitorId: visitor._id,
+        visitorName: visitor.name
+      });
+    }
+    
     return res.status(200).json({ 
       message: "Visitor denied successfully",
-      visitor: { 
-        id: visitor._id, 
-        name: visitor.name, 
-        status: visitor.status 
-      }
+      visitor: { id: visitor._id, name: visitor.name, status: visitor.status }
     });
   } catch (err) {
     if (err.name === "TokenExpiredError") {
@@ -313,73 +309,7 @@ exports.confirmDeny = async (req, res) => {
   }
 };
 
-// ==========================================
-// M12: QR Verification with Preview → Confirm Check-in Flow
-// ==========================================
-
-// Verify QR pass - READ-ONLY, returns visitor preview without checking in
-// This allows guards to preview before explicit confirmation
-exports.verifyPass = async (req, res) => {
-  const { qrData } = req.body;
-  
-  // Parse QR payload
-  let payload;
-  try {
-    payload = JSON.parse(qrData);
-  } catch (parseErr) {
-    return res.status(400).json({ message: "Invalid QR payload format" });
-  }
-  
-  // Validate payload structure
-  if (!payload.k || !payload.v || !payload.ts) {
-    return res.status(400).json({ message: "Invalid QR payload structure" });
-  }
-  
-  const { k: passCode, v: visitorId, ts: timestamp } = payload;
-  
-  // Find visitor by passCode and visitorId (both must match)
-  const visitor = await Visitor.findOne({ 
-    _id: visitorId, 
-    passCode: passCode,
-    status: "approved"
-  }).select('-passCode -qrCode'); // Exclude sensitive fields
-  
-  if (!visitor) {
-    return res.status(400).json({ message: "Invalid or expired pass" });
-  }
-  
-  // Check if already checked in
-  if (visitor.entryTime) {
-    return res.status(400).json({ 
-      message: "Visitor already checked in",
-      visitor: {
-        id: visitor._id,
-        name: visitor.name,
-        hostName: visitor.hostName,
-        purpose: visitor.purpose,
-        status: visitor.status,
-        entryTime: visitor.entryTime
-      }
-    });
-  }
-  
-  // Return preview - NOT a check-in, just validation
-  return res.status(200).json({ 
-    message: "Valid pass - ready for check-in",
-    valid: true,
-    visitor: { 
-      id: visitor._id,
-      name: visitor.name,
-      hostName: visitor.hostName,
-      purpose: visitor.purpose,
-      status: visitor.status
-    }
-  });
-};
-
-// Check-in visitor - REQUIRES explicit confirmation after verification
-// Atomically revalidates approval and check-in eligibility to prevent duplicate entry
-// Handles both regular visitors and scheduled visits
+// Check-in visitor by visitorId
 exports.checkIn = async (req, res) => {
   const { visitorId } = req.body;
   
@@ -387,7 +317,6 @@ exports.checkIn = async (req, res) => {
     return res.status(400).json({ message: "Visitor ID required" });
   }
   
-  // First verify the visitor exists and is approved
   const visitor = await Visitor.findOne({ 
     _id: visitorId, 
     status: "approved"
@@ -397,41 +326,43 @@ exports.checkIn = async (req, res) => {
     return res.status(400).json({ message: "Visitor not found or not approved" });
   }
   
-  // Check if already checked in
   if (visitor.entryTime) {
     return res.status(400).json({ message: "Visitor already checked in" });
   }
   
-  // For non-scheduled visits, check if denied
   if (visitor.visitType !== 'scheduled' && visitor.status === 'denied') {
     return res.status(400).json({ message: "Visitor cannot check in" });
   }
   
-  // For scheduled visits, ensure they're in approved state (admin security guard approval needed)
   if (visitor.visitType === 'scheduled' && visitor.status !== 'approved') {
     return res.status(400).json({ message: "Scheduled visit not approved for check-in" });
   }
   
-  // Atomic check-in: only update if status is approved AND entryTime is null
   const updatedVisitor = await Visitor.findOneAndUpdate(
     { 
       _id: visitorId, 
       status: "approved",
-      entryTime: { $exists: false }  // entryTime must not exist
+      entryTime: { $exists: false }
     },
-    { 
-      $set: { entryTime: new Date() }
-    },
+    { $set: { entryTime: new Date() } },
     { returnDocument: 'after' }
-  ).select('-passCode -qrCode');  // Exclude sensitive fields
+  ).lean();
   
   if (!updatedVisitor) {
-    // Race condition or already checked in by another request
-    const existingVisitor = await Visitor.findById(visitorId).select('-passCode -qrCode');
+    const existingVisitor = await Visitor.findById(visitorId).lean();
     if (existingVisitor?.entryTime) {
       return res.status(400).json({ message: "Visitor already checked in" });
     }
     return res.status(400).json({ message: "Check-in failed" });
+  }
+  
+  // Emit SSE event
+  if (typeof broadcastEvent === 'function') {
+    broadcastEvent('visitor_checked_in', {
+      visitorId: updatedVisitor._id,
+      visitorName: updatedVisitor.name,
+      entryTime: updatedVisitor.entryTime
+    });
   }
   
   return res.status(200).json({ 
@@ -447,8 +378,7 @@ exports.checkIn = async (req, res) => {
   });
 };
 
-// M13: Verify visitor by reference code (for non-QR check-in flow)
-// READ-ONLY verification - returns visitor preview without checking in
+// Verify visitor by reference code (for non-QR check-in flow)
 exports.verifyByReferenceCode = async (req, res) => {
   const { refCode } = req.params;
   
@@ -456,16 +386,14 @@ exports.verifyByReferenceCode = async (req, res) => {
     return res.status(400).json({ message: "Reference code required" });
   }
   
-  // Find visitor by reference code
   const visitor = await Visitor.findOne({ 
     referenceCode: refCode.toUpperCase() 
-  }).select('-passCode -qrCode'); // Exclude sensitive fields
+  }).select('-passCode -qrCode');
   
   if (!visitor) {
     return res.status(404).json({ message: "Visitor not found for this reference code" });
   }
   
-  // Check if already checked in
   if (visitor.entryTime) {
     return res.status(400).json({ 
       message: "Visitor already checked in",
@@ -480,7 +408,6 @@ exports.verifyByReferenceCode = async (req, res) => {
     });
   }
   
-  // Return preview - NOT a check-in, just validation
   return res.status(200).json({ 
     message: "Valid visitor found - ready for check-in",
     valid: true,
@@ -495,86 +422,6 @@ exports.verifyByReferenceCode = async (req, res) => {
   });
 };
 
-// Legacy endpoint - keeps backward compatibility with existing tests
-// Verify QR pass and check-in visitor (combined flow)
-exports.verifyAndCheckin = async (req, res) => {
-  const { qrData } = req.body;
-  
-  // Parse QR payload
-  let payload;
-  try {
-    payload = JSON.parse(qrData);
-  } catch (parseErr) {
-    return res.status(400).json({ message: "Invalid QR payload format" });
-  }
-  
-  // Validate payload structure
-  if (!payload.k || !payload.v || !payload.ts) {
-    return res.status(400).json({ message: "Invalid QR payload structure" });
-  }
-  
-  const { k: passCode, v: visitorId, ts: timestamp } = payload;
-  
-  // Find visitor by passCode and visitorId (both must match)
-  const visitor = await Visitor.findOne({ 
-    _id: visitorId, 
-    passCode: passCode,
-    status: "approved"
-  }).select('-passCode -qrCode');
-  
-  if (!visitor) {
-    return res.status(400).json({ message: "Invalid or expired pass" });
-  }
-  
-  // Check if already checked in
-  if (visitor.entryTime) {
-    return res.status(400).json({ 
-      message: "Visitor already checked in",
-      visitor: {
-        id: visitor._id,
-        name: visitor.name,
-        status: visitor.status,
-        entryTime: visitor.entryTime
-      }
-    });
-  }
-  
-  // Atomic check-in: only update if status is approved AND entryTime is null
-  const updatedVisitor = await Visitor.findOneAndUpdate(
-    { 
-      _id: visitorId, 
-      passCode: passCode,
-      status: "approved",
-      entryTime: { $exists: false }  // entryTime must not exist
-    },
-    { 
-      $set: { entryTime: new Date() }
-    },
-    { returnDocument: 'after' }
-  ).select('-passCode -qrCode');
-  
-  if (!updatedVisitor) {
-    // Race condition or already checked in by another request
-    const existingVisitor = await Visitor.findById(visitorId).select('-passCode -qrCode');
-    if (existingVisitor?.entryTime) {
-      return res.status(400).json({ message: "Visitor already checked in" });
-    }
-    return res.status(400).json({ message: "Check-in failed" });
-  }
-  
-  return res.status(200).json({ 
-    message: "Check-in successful",
-    visitor: { 
-      id: updatedVisitor._id,
-      name: updatedVisitor.name,
-      hostName: updatedVisitor.hostName,
-      purpose: updatedVisitor.purpose,
-      status: updatedVisitor.status,
-      entryTime: updatedVisitor.entryTime
-    }
-  });
-};
-
 // Check-out visitor
 exports.checkOut = async (req, res) => {
   const { visitorId } = req.body;
@@ -583,22 +430,18 @@ exports.checkOut = async (req, res) => {
     return res.status(400).json({ message: "Visitor ID required" });
   }
   
-  // Atomic check-out: only update if entryTime exists AND exitTime is null
   const updatedVisitor = await Visitor.findOneAndUpdate(
     { 
       _id: visitorId, 
       entryTime: { $exists: true },
       exitTime: { $exists: false }
     },
-    { 
-      $set: { exitTime: new Date() }
-    },
+    { $set: { exitTime: new Date() } },
     { returnDocument: 'after' }
-  );
+  ).lean();
   
   if (!updatedVisitor) {
-    // Check why it failed
-    const existingVisitor = await Visitor.findById(visitorId);
+    const existingVisitor = await Visitor.findById(visitorId).lean();
     
     if (!existingVisitor) {
       return res.status(400).json({ message: "Visitor not found" });
@@ -615,6 +458,15 @@ exports.checkOut = async (req, res) => {
     return res.status(400).json({ message: "Check-out failed" });
   }
   
+  // Emit SSE event
+  if (typeof broadcastEvent === 'function') {
+    broadcastEvent('visitor_checked_out', {
+      visitorId: updatedVisitor._id,
+      visitorName: updatedVisitor.name,
+      exitTime: updatedVisitor.exitTime
+    });
+  }
+  
   return res.status(200).json({ 
     message: "Check-out successful",
     visitor: { 
@@ -627,76 +479,17 @@ exports.checkOut = async (req, res) => {
   });
 };
 
-// Resend QR pass to registered email (recovery mechanism)
-exports.resendPass = async (req, res) => {
-  const { visitorId } = req.body;
-  
-  if (!visitorId) {
-    return res.status(400).json({ message: "Visitor ID required" });
-  }
-  
-  const visitor = await Visitor.findById(visitorId);
-  
-  if (!visitor) {
-    return res.status(400).json({ message: "Visitor not found" });
-  }
-  
-  if (visitor.status !== "approved" || !visitor.passCode) {
-    return res.status(400).json({ message: "Visitor not approved or missing pass" });
-  }
-  
-  // Generate new QR payload and code
-  const qrPayload = generateQRPayload(visitor.passCode, visitor._id);
-  let qrCode;
-   try {
-    qrCode = await QRCode.toDataURL(qrPayload);
-  } catch (qrErr) {
-    console.error("QR regeneration failed:", qrErr.message);
-    return res.status(500).json({ message: "Failed to generate QR pass" });
-  }
-  
-  // Send email
-  const visitHtml = `
-    <h2>Visitor Approved - Your Pass</h2>
-    <p>Thank you, ${escapeHtml(visitor.name)}!</p>
-    <p>Your pass is shown below:</p>
-    <h3>Visitor Pass (QR Code)</h3>
-    ${qrCode}
-    <p>Pass Code: <code>${escapeHtml(visitor.passCode)}</code></p>
-    <hr>
-    <p><small>This pass is valid for single use.</small></p>
-  `;
-  
-  try {
-    await sendMail({
-      to: visitor.email,
-      subject: "VMS Visitor Pass - Resent",
-      html: visitHtml
-    });
-  } catch (emailErr) {
-    console.error("Pass resend failed:", emailErr.message);
-    return res.status(500).json({ message: "Failed to send email" });
-  }
-  
-  return res.status(200).json({ message: "QR pass resent to visitor email" });
-};
-
-// ==========================================
-// M16: Security Check-in - Get eligible visitors
-// ==========================================
+// Get eligible visitors for security check-in
 exports.getEligibleVisitors = async (req, res) => {
   try {
-    // Only security and admin roles
     if (!['security', 'admin'].includes(req.user.role)) {
       return res.status(403).json({ message: "Access denied" });
     }
     
-    // Get approved visitors who haven't checked in yet
-    // Includes both walk-ins (visitType != 'scheduled') and scheduled visits
     const visitors = await Visitor.find({
       status: "approved",
       entryTime: { $exists: false },
-      exitTime: { $exists: false }  // Not checked out
+      exitTime: { $exists: false }
     })
       .sort({ createdAt: -1, scheduledArrival: 1 })
       .select('name email phone hostName hostEmail purpose status referenceCode visitType scheduledArrival createdAt entryTime exitTime');
@@ -708,16 +501,11 @@ exports.getEligibleVisitors = async (req, res) => {
   }
 };
 
-
-
-// ==========================================
 // Admin: List all visitors with filtering
-// ==========================================
 exports.getAllVisitors = async (req, res) => {
   try {
     const { status, startDate, endDate, hostName, page = 1, limit = 50 } = req.query;
 
-    // Build filter query
     const filter = {};
     
     if (status) {
@@ -738,7 +526,7 @@ exports.getAllVisitors = async (req, res) => {
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
       .limit(parseInt(limit))
-      .select('-passCode -qrCode'); // Exclude sensitive fields
+      .select('-passCode -qrCode');
     
     const total = await Visitor.countDocuments(filter);
 
@@ -773,6 +561,50 @@ exports.getVisitorById = async (req, res) => {
   }
 };
 
+// SSE endpoint for real-time updates
+exports.streamEvents = async (req, res) => {
+  const authHeader = req.headers.authorization;
+  
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return res.status(401).json({ message: "Authentication required for SSE - use Bearer token" });
+  }
+  
+  const token = authHeader.substring(7);
+  
+  try {
+    jwt.verify(token, process.env.JWT_SECRET);
+  } catch (err) {
+    return res.status(401).json({ message: "Invalid or expired token" });
+  }
+  
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    'Connection': 'keep-alive',
+    'Access-Control-Allow-Origin': '*',
+    'X-Accel-Buffering': 'no'
+  });
+  
+  const pingInterval = setInterval(() => {
+    res.write(': ping\n\n');
+  }, 25000);
+  
+  SSEClients.set(token, res);
+  
+  req.on('close', () => {
+    clearInterval(pingInterval);
+    SSEClients.delete(token);
+  });
+  
+  // Update broadcast function to use our client registry
+  broadcastEventFn = (eventType, data) => {
+    const eventData = JSON.stringify(data);
+    SSEClients.forEach((clientRes, clientToken) => {
+      clientRes.write(`event: ${eventType}\ndata: ${eventData}\n\n`);
+    });
+  };
+};
+
 // ==========================================
 // M15: Persistent Audit Logs (MongoDB collection)
 // ==========================================
@@ -782,7 +614,6 @@ exports.getAuditLogs = async (req, res) => {
   try {
     const { action, userId, page = 1, limit = 100 } = req.query;
 
-    // Build filter query
     const filter = {};
     
     if (action) {
@@ -793,7 +624,6 @@ exports.getAuditLogs = async (req, res) => {
       filter.userId = userId;
     }
 
-    // Fetch from MongoDB with pagination
     const logs = await AuditLog.find(filter)
       .sort({ timestamp: -1 })
       .skip((page - 1) * limit)
@@ -816,10 +646,8 @@ exports.getAuditLogs = async (req, res) => {
 
 // Log audit entry - persistent MongoDB storage
 exports.logAudit = async (action, userId, details = {}, ip = 'admin-action') => {
-  // Remove any potential secrets from details before storing
   const safeDetails = { ...details };
   delete safeDetails.passCode;
-  delete safeDetails.qrCode;
   delete safeDetails.token;
   delete safeDetails.password;
   delete safeDetails.secret;
@@ -834,7 +662,6 @@ exports.logAudit = async (action, userId, details = {}, ip = 'admin-action') => 
     });
   } catch (err) {
     console.error("Audit log creation error:", err.message);
-    // Don't throw - don't break main operation
   }
 };
 
@@ -845,7 +672,6 @@ exports.getVisitReport = async (req, res) => {
   try {
     const { startDate, endDate, format = 'json' } = req.query;
 
-    // Build date filter
     const createdAtFilter = {};
     if (startDate) createdAtFilter.$gte = new Date(startDate);
     if (endDate) createdAtFilter.$lte = new Date(endDate);
@@ -858,7 +684,6 @@ exports.getVisitReport = async (req, res) => {
       .select('-passCode -qrCode')
       .lean();
 
-    // Generate summary statistics
     const stats = {
       total: visitors.length,
       byStatus: {},
@@ -872,31 +697,34 @@ exports.getVisitReport = async (req, res) => {
     });
 
     if (format === 'csv') {
-      // Escape CSV fields properly
       const escapeCsvField = (field) => {
         if (field === null || field === undefined) return '';
         const str = String(field);
-        // If contains comma, quote, or newline, wrap in quotes and escape quotes
         if (str.includes(',') || str.includes('"') || str.includes('\n')) {
           return '"' + str.replace(/"/g, '""') + '"';
         }
         return str;
       };
 
-      // Generate CSV with proper escaping
-      const csvHeader = 'ID,Name,Email,Phone,Host,Purpose,Status,CreatedAt,EntryTime,ExitTime';
+      const formatTimestamp = (date) => {
+        if (!date) return '';
+        return new Date(date).toISOString();
+      };
+
+      const csvHeader = 'ID,Name,Email,Phone,Host,Purpose,Status,CreatedAt,EntryTime,ExitTime,ReferenceCode';
       const csvRows = visitors.map(v => 
         [
-          escapeCsvField(v._id),
-          escapeCsvField(v.name),
-          escapeCsvField(v.email),
-          escapeCsvField(v.phone),
-          escapeCsvField(v.hostName),
-          escapeCsvField(v.purpose),
-          escapeCsvField(v.status),
-          escapeCsvField(v.createdAt),
-          escapeCsvField(v.entryTime),
-          escapeCsvField(v.exitTime)
+          escapeCsvField(v._id?.toString() || ''),
+          escapeCsvField(v.name || ''),
+          escapeCsvField(v.email || ''),
+          escapeCsvField(v.phone || ''),
+          escapeCsvField(v.hostName || ''),
+          escapeCsvField(v.purpose || ''),
+          escapeCsvField(v.status || ''),
+          escapeCsvField(formatTimestamp(v.createdAt)),
+          escapeCsvField(formatTimestamp(v.entryTime)),
+          escapeCsvField(formatTimestamp(v.exitTime)),
+          escapeCsvField(v.referenceCode || '')
         ].join(',')
       );
       const csv = [csvHeader, ...csvRows].join('\n');

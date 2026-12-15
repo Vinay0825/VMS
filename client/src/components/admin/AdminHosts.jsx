@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { UserCheck, User, Shield, Mail, X, Key } from 'lucide-react'
 import axios from 'axios'
+import { getApiBase } from '../../utils/env'
 
 export default function AdminHosts({ onHostCreated }) {
   const [hosts, setHosts] = useState([])
@@ -17,10 +18,8 @@ export default function AdminHosts({ onHostCreated }) {
     department: '',
     phone: ''
   })
-
-  const API_BASE = process.env.NODE_ENV === 'production' 
-    ? '/api' 
-    : 'http://localhost:5000/api'
+  
+  const API_BASE = getApiBase()
 
   const getAuthHeaders = () => {
     const token = localStorage.getItem('token')
