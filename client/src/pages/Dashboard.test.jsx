@@ -9,20 +9,12 @@ jest.mock('../components/VisitorForm', () => () => (
   <div data-testid="visitor-form">Visitor Registration Form</div>
 ))
 
-jest.mock('../components/QRScanner', () => () => (
-  <div data-testid="qr-scanner">QR Scanner Component</div>
-))
-
 jest.mock('../components/security/SecurityCheckIn', () => () => (
   <div data-testid="security-checkin">Security Check-in Component</div>
 ))
 
 jest.mock('../components/security/SecurityCheckOut', () => () => (
   <div data-testid="security-checkout">Security Check-out Component</div>
-))
-
-jest.mock('../components/CheckOutForm', () => () => (
-  <div data-testid="checkout-form">Check-out Form</div>
 ))
 
 describe('Dashboard', () => {
@@ -144,7 +136,7 @@ describe('Dashboard', () => {
     )
 
     expect(screen.getByText(/today's visitors/i)).toBeInTheDocument()
-    expect(screen.getByText(/active passes/i)).toBeInTheDocument()
+    expect(screen.getByText(/active visitors/i)).toBeInTheDocument()
     expect(screen.getByText(/pending approvals/i)).toBeInTheDocument()
   })
 

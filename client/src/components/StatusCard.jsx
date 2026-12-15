@@ -1,5 +1,5 @@
 import React from 'react'
-import { Users, UserCheck, Clock, QrCode } from 'lucide-react'
+import { Users, UserCheck, Clock, CheckCircle2 } from 'lucide-react'
 
 const statusColors = {
   default: { bg: 'bg-surface', border: 'border-subtle', text: 'text-ink', icon: 'text-accent' },

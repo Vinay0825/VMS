@@ -7,8 +7,8 @@ import {
   Loader2,
   Lock,
   Mail,
-  QrCode,
   ShieldCheck,
+  CheckCircle2,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import BrandMark from '../components/ui/BrandMark'
@@ -21,9 +21,9 @@ const WORKFLOW_HIGHLIGHTS = [
     description: 'Every visit requires explicit host confirmation before a pass is issued.',
   },
   {
-    Icon: QrCode,
-    title: 'Single-use QR passes',
-    description: 'Cryptographic pass codes prevent duplicate check-ins at reception.',
+    Icon: CheckCircle2,
+    title: 'Reference code verification',
+    description: 'Human-readable codes prevent duplicate check-ins at reception.',
   },
   {
     Icon: ClipboardList,
@@ -69,7 +69,7 @@ export default function LoginPage() {
             <BrandMark subtitle="Access Control" />
 
             <p className="lg:hidden mt-3 text-sm text-muted">
-              Facility reception, host approval, and QR gate verification.
+              Facility reception, host approval, and reference code verification.
             </p>
 
             <div className="hidden lg:block mt-8">
@@ -77,7 +77,7 @@ export default function LoginPage() {
                 Facility reception and visitor access, verified at the gate.
               </h2>
               <p className="mt-4 text-base text-muted max-w-md leading-relaxed">
-                Register arriving guests, route host approvals by email, and verify single-use QR passes from one console.
+                Register arriving guests, route host approvals by email, and verify single-use reference codes from one console.
               </p>
 
               <ul className="mt-8 space-y-4 max-w-md">

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { Users, UserCheck, Clock, QrCode, CheckCircle2, ClipboardList, AlertCircle, Activity, Mail, FileText, History } from 'lucide-react'
+import { Users, UserCheck, Clock, CheckCircle2, ClipboardList, AlertCircle, Activity, Mail, FileText, History } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import AdminShell from '../components/admin/AdminShell'
 import AlertBanner from '../components/ui/AlertBanner'
@@ -180,19 +180,6 @@ export default function AdminDashboard() {
     }
   }
 
-  const handleResendPass = async (visitorId) => {
-    try {
-      await axios.post(`${API_BASE}/visitors/resend-pass`, 
-        { visitorId },
-        { headers: getAuthHeaders() }
-      )
-      alert('QR pass resent to visitor email')
-    } catch (err) {
-      console.error('Error resending pass:', err)
-      alert('Failed to resend pass')
-    }
-  }
-
   const handleDeleteUser = async (userId, email) => {
     if (window.confirm(`Delete user ${email}?`)) {
       try {
@@ -243,9 +230,9 @@ export default function AdminDashboard() {
             variant="default"
           />
           <StatCard
-            title="Active Passes"
+            title="Approved Visitors"
             value={activePasses}
-            icon={QrCode}
+            icon={Users}
             variant="default"
           />
           <StatCard
@@ -401,16 +388,13 @@ export default function AdminDashboard() {
                     </td>
                     <td className="px-4 py-2">
                       {visitor.status === 'approved' && (
-                        <button
-                          onClick={() => handleResendPass(visitor._id)}
-                          className="text-accent hover:text-accent-hover text-sm font-medium"
-                        >
-                          Resend Pass
-                        </button>
+                        <span className="text-xs text-muted" title="Visitor approved - reference code generated">
+                          Reference issued
+                        </span>
                       )}
                       {visitor.status !== 'approved' && (
-                        <span className="text-xs text-muted" title="Only approved visitors receive QR passes">
-                          —
+                        <span className="text-xs text-muted" title="Only approved visitors have valid reference codes">
+                          {visitor.status}
                         </span>
                       )}
                     </td>
@@ -591,11 +575,14 @@ export default function AdminDashboard() {
                       headers: getAuthHeaders(),
                       responseType: 'blob'
                     })
-                    const url = window.URL.createObjectURL(new Blob([response.data]))
+                    const url = window.URL.createObjectURL(new Blob([response.data], { type: 'text/csv;charset=utf-8;' }))
                     const link = document.createElement('a')
                     link.href = url
                     link.download = 'visit-report.csv'
-                    window.location.href = url
+                    document.body.appendChild(link)
+                    link.click()
+                    document.body.removeChild(link)
+                    window.URL.revokeObjectURL(url)
                   } catch (err) {
                     console.error('Error exporting CSV:', err)
                     alert('Failed to export CSV. Please try again.')

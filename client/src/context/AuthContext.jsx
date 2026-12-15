@@ -1,11 +1,10 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
 import axios from 'axios'
+import { getApiBase } from '../utils/env'
 
-const AuthContext = createContext()
+const ApiContext = createContext()
 
-// Hardcode the API endpoints - this avoids proxy issues
-const API_BASE = 'http://localhost:5000/api'
-const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+const API_BASE = getApiBase()
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
@@ -56,10 +55,10 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, getAuthHeaders }}>
+    <ApiContext.Provider value={{ user, loading, login, logout, getAuthHeaders }}>
       {children}
-    </AuthContext.Provider>
+    </ApiContext.Provider>
   )
 }
 
-export const useAuth = () => useContext(AuthContext)
+export const useAuth = () => useContext(ApiContext)

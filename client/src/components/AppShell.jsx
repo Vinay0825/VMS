@@ -3,9 +3,9 @@ import {
   BarChart2,
   ClipboardList,
   LogOut,
-  QrCode,
   ShieldCheck,
   User,
+  UserCheck,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 
@@ -14,7 +14,7 @@ export default function AppShell({ children, activeTab, onTabChange }) {
 
   const navItems = [
     { id: 'register', label: 'Register Visitor', icon: ClipboardList },
-    { id: 'checkin', label: 'QR Check-in', icon: QrCode },
+    { id: 'checkin', label: 'Security Check-in', icon: UserCheck },
     { id: 'checkout', label: 'Check-out', icon: ShieldCheck },
   ]
 

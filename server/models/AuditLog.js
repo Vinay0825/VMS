@@ -53,7 +53,6 @@ auditLogSchema.pre('save', function() {
   // Remove any potential secrets from details
   if (this.details && typeof this.details === 'object') {
     delete this.details.passCode;
-    delete this.details.qrCode;
     delete this.details.token;
     delete this.details.password;
     delete this.details.secret;

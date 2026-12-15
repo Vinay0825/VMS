@@ -9,14 +9,15 @@ const {
   denyVisitor,
   confirmApprove,
   confirmDeny,
-  verifyPass,
   checkIn,
   verifyByReferenceCode,
   checkOut,
-  resendPass,
   getAllVisitors,
   getVisitorById,
-  getVisitReport
+  getVisitReport,
+  getEligibleVisitors,
+  streamEvents,
+  broadcastEvent
 } = visitorController;
 const auth = require("../middleware/auth");
 const role = require("../middleware/role");
@@ -30,17 +31,14 @@ router.post("/approve/:token", confirmApprove);
 router.get("/deny/:token", denyVisitor);
 router.post("/deny/:token", confirmDeny);
 
-// M12: QR verification - separate read-only verification from check-in
-router.post("/verify-pass", auth, role("security", "admin"), verifyPass);
+// M12: Manual check-in (no QR - uses visitorId)
 router.post("/checkin", auth, role("security", "admin"), checkIn);
 
 // M13: Verify visitor by reference code (non-QR check-in flow)
 router.get("/verify-by-reference/:refCode", auth, role("security", "admin"), verifyByReferenceCode);
 
-// Legacy combined endpoint (for backward compatibility)
-router.post("/verify-checkin", auth, role("security", "admin"), verifyPass);
+// Legacy combined endpoint (for backward compatibility with tests)
 router.post("/checkout", auth, role("security", "admin"), checkOut);
-router.post("/resend-pass", auth, role("security", "admin"), resendPass);
 
 // ==========================================
 // Guard Dashboard: Real-time stats (security + admin)
@@ -68,7 +66,7 @@ router.get("/stats/today", auth, role("security", "admin"), async (req, res) => 
 // Get active passes count (approved visitors still valid)
 router.get("/stats/active", auth, role("security", "admin"), async (req, res) => {
   try {
-    const count = await Visitor.countDocuments({ status: "approved", passCode: { $exists: true, $ne: "" } });
+    const count = await Visitor.countDocuments({ status: "approved", referenceCode: { $exists: true, $ne: "" } });
     return res.status(200).json({ count });
   } catch (err) {
     console.error("Active stats error:", err.message);
@@ -172,11 +170,42 @@ router.get("/by-reference/:refCode", auth, role("security", "admin"), async (req
 router.get("/eligible", auth, role("security", "admin"), visitorController.getEligibleVisitors);
 
 // ==========================================
+// SSE Real-time Events
+// ==========================================
+router.get("/events", auth, visitorController.streamEvents);
+
+// ==========================================
 // Admin: Visitor management endpoints
 // ==========================================
 // NOTE: /report MUST come before /:visitorId to avoid route collision
 router.get("/report", auth, role("admin"), getVisitReport);
 router.get("/", auth, role("admin"), getAllVisitors);
 router.get("/:visitorId", auth, role("admin"), getVisitorById);
+
+// ==========================================
+// E2E Test endpoints (only available in test-e2e mode)
+// ==========================================
+if (process.env.NODE_ENV === 'test-e2e') {
+  const emailCapture = require('../utils/emailCapture');
+  
+  // Reset captured emails
+  router.post('/test-emails/reset', (req, res) => {
+    emailCapture.resetCapture();
+    res.json({ message: 'Email capture reset', count: 0 });
+  });
+  
+  // Get approval URL for specific host email
+  router.get('/test-emails/approval-for-host/:hostEmail', (req, res) => {
+    const { hostEmail } = req.params;
+    const approvalUrl = emailCapture.getApprovalUrlForHost(hostEmail);
+    res.json({ approvalUrl, hostEmail, message: approvalUrl ? null : 'No approval email found for host' });
+  });
+  
+  // Get all captured emails (for debugging)
+  router.get('/test-emails/all', (req, res) => {
+    const emails = emailCapture.getCapturedEmails();
+    res.json({ count: emails.length, emails });
+  });
+}
 
 module.exports = router;
